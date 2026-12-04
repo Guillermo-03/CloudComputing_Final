@@ -226,3 +226,16 @@ __marimo__/
 /Claude_Rules/
 /.claude/
 /CLAUDE.md
+
+# --- AI Closet ---
+.env.*
+!.env.example
+*.pem
+*.key
+*.zip
+backend/.build/
+backend/dist/
+node_modules/
+frontend/dist/
+.DS_Store
+.vite/

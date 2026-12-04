@@ -1,0 +1,8 @@
+node_modules/
+dist/
+.env.local
+.env.*.local
+# Public, secret-free defaults so `npm run dev` works out of the box.
+!.env.development
+# The root Python template ignores lib/; this is app source.
+!src/lib/
