@@ -3,6 +3,7 @@ import { useNavigate, useParams } from 'react-router-dom'
 import { api } from '../api/index.js'
 import { AVAILABILITY, AVAILABILITY_TONE as AVAIL_TONE, FORMALITY_LABELS, WARMTH_LABELS, categoryLabel, colorName } from '../lib/catalog.js'
 import { formatDate, hostOf } from '../lib/format.js'
+import { isHttpsUrl } from '../lib/validation.js'
 import { Button } from '../ui/Button.jsx'
 import { Card } from '../ui/Card.jsx'
 import { Badge } from '../ui/Chip.jsx'
@@ -161,7 +162,7 @@ export function ItemPage() {
                   disabled={availBusy}
                 />
               </div>
-              {item.source_url && (
+              {isHttpsUrl(item.source_url) && (
                 <div className="detail__section">
                   <h2 className="detail__h">Source</h2>
                   <a href={item.source_url} target="_blank" rel="noopener noreferrer" className="text-link">

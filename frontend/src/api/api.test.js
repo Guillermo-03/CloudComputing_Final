@@ -22,6 +22,20 @@ describe('live adapter', () => {
     expect(JSON.parse(init.body)).toEqual({ name: 'x' })
   })
 
+  it('reports an expired session when there is no token or the API answers 401', async () => {
+    const onUnauthorized = vi.fn()
+    const noToken = createLiveApi({ baseUrl: 'https://api.test', getToken: async () => null, onUnauthorized, fetchImpl: vi.fn() })
+    await expect(noToken.listItems()).rejects.toBeInstanceOf(ApiError)
+    const rejected = createLiveApi({
+      baseUrl: 'https://api.test',
+      getToken: async () => 't',
+      onUnauthorized,
+      fetchImpl: vi.fn(async () => json(401, { message: 'Unauthorized' })),
+    })
+    await expect(rejected.listItems()).rejects.toBeInstanceOf(ApiError)
+    expect(onUnauthorized).toHaveBeenCalledTimes(2)
+  })
+
   it('maps the error shape to an ApiError with a friendly message and request ID', async () => {
     const fetchImpl = vi.fn(async () =>
       json(400, { error: { code: 'validation_failed', message: 'Some fields are invalid.', request_id: 'req-42', fields: { warmth: 'Bad' } } }),

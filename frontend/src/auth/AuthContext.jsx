@@ -1,5 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react'
 
+import { AUTH_EXPIRED_EVENT } from './events.js'
+
 const AuthContext = createContext(null)
 
 /**
@@ -9,6 +11,16 @@ const AuthContext = createContext(null)
 export function AuthProvider({ auth, initialError = null, children }) {
   const [user, setUser] = useState(() => auth.getUser())
   const [error, setError] = useState(initialError)
+
+  useEffect(() => {
+    // The API reports a missing or rejected token: the session is over.
+    const onExpired = () => {
+      setUser(null)
+      setError('Your session ended. Please sign in again.')
+    }
+    window.addEventListener(AUTH_EXPIRED_EVENT, onExpired)
+    return () => window.removeEventListener(AUTH_EXPIRED_EVENT, onExpired)
+  }, [])
 
   useEffect(() => {
     // Keep state in sync when another tab signs out (mock mode uses localStorage).

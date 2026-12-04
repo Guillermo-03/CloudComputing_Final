@@ -1,7 +1,12 @@
 // Live adapter: fetch against VITE_API_BASE_URL with the Cognito access token.
 import { ApiError, errorFromResponse } from './errors.js'
 
-export function createLiveApi({ baseUrl, getToken, fetchImpl = (...a) => fetch(...a) }) {
+export function createLiveApi({
+  baseUrl,
+  getToken,
+  onUnauthorized = () => {},
+  fetchImpl = (...a) => fetch(...a),
+}) {
   async function request(method, path, { query, body } = {}) {
     const url = new URL(baseUrl + path)
     if (query) {
@@ -10,7 +15,10 @@ export function createLiveApi({ baseUrl, getToken, fetchImpl = (...a) => fetch(.
       }
     }
     const token = await getToken()
-    if (!token) throw new ApiError({ status: 401, code: 'unauthorized' })
+    if (!token) {
+      onUnauthorized()
+      throw new ApiError({ status: 401, code: 'unauthorized' })
+    }
 
     const headers = { Accept: 'application/json', Authorization: `Bearer ${token}` }
     if (body !== undefined) headers['Content-Type'] = 'application/json'
@@ -25,6 +33,7 @@ export function createLiveApi({ baseUrl, getToken, fetchImpl = (...a) => fetch(.
     } catch {
       throw new ApiError({ code: 'network' })
     }
+    if (res.status === 401) onUnauthorized()
     if (!res.ok) throw await errorFromResponse(res)
     if (res.status === 204) return null
     return res.json()

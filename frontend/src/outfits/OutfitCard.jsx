@@ -25,6 +25,9 @@ export function OutfitCard({ outfit, fallback = false, onSavedChange, showDate =
   const [rejectOpen, setRejectOpen] = useState(false)
   const [reason, setReason] = useState('')
   const inFlight = useRef(false)
+  // One idempotency key per action, kept until the server confirms it, so a retry
+  // after a lost response is deduplicated by client_event_id.
+  const eventIds = useRef({})
 
   const items = [...(outfit.items || [])].sort((a, b) => ORDER.indexOf(a.category) - ORDER.indexOf(b.category))
 
@@ -33,7 +36,9 @@ export function OutfitCard({ outfit, fallback = false, onSavedChange, showDate =
     inFlight.current = true
     setPending(type)
     try {
-      await client.postEvent({ client_event_id: uuid(), type, outfit_id: outfit.id, reason: null, ...extra })
+      const id = (eventIds.current[type] ??= uuid())
+      await client.postEvent({ client_event_id: id, type, outfit_id: outfit.id, reason: null, ...extra })
+      delete eventIds.current[type]
       return true
     } catch (e) {
       toast.error(e)
