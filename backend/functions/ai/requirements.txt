@@ -1,0 +1,1 @@
+# ai calls OpenAI over HTTPS with the standard library (see ai_core/llm.py); no extra deps.
