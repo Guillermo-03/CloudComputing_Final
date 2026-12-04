@@ -59,8 +59,8 @@ Environment variables:
 (`truststore.pki.rds.amazonaws.com/global/global-bundle.pem`) into the zip as
 `functions/api/rds-global-bundle.pem`. It is never committed.
 
-The ai Lambda calls internal actions with `ai_core.internal_client.invoke_api(action,
-payload, request_id)` (needs `API_FUNCTION_NAME`).
+The ai Lambda calls internal actions through `functions/ai/internal.py` (needs
+`API_FUNCTION_NAME`); see the internal invoke contract in `docs/api.md`.
 
 Copy `.env.example` to `.env` for local values. `.env` is git-ignored; real values live
 in Lambda configuration or Secrets Manager. Never commit them.
