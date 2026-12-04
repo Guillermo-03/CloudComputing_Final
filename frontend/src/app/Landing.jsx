@@ -2,7 +2,7 @@ import { useAuth } from '../auth/AuthContext.jsx'
 import { Button } from '../ui/Button.jsx'
 import { GarmentArt } from '../ui/GarmentArt.jsx'
 import { Icon } from '../ui/Icon.jsx'
-import { Brand, ThemeToggle } from './Shell.jsx'
+import { Brand, ThemeToggle } from './Header.jsx'
 
 const FEATURES = [
   { icon: 'link', title: 'Paste a link', body: 'Drop in a product page and AI fills in the name, colors, warmth and formality for you.' },
@@ -19,23 +19,17 @@ const HERO_PIECES = [
 ]
 
 export function Landing() {
-  const { user, signIn, signUp, error, clearError, mode } = useAuth()
+  const { signIn, signUp, error, clearError, mode } = useAuth()
 
   return (
     <div className="landing">
       <header className="landing__bar">
-        <Brand to="/" />
+        <Brand />
         <div className="landing__bar-actions">
           <ThemeToggle />
-          {user ? (
-            <Button to="/closet" variant="secondary" size="sm">
-              Open closet
-            </Button>
-          ) : (
-            <Button variant="ghost" size="sm" onClick={signIn}>
-              Sign in
-            </Button>
-          )}
+          <Button variant="ghost" size="sm" onClick={signIn}>
+            Sign in
+          </Button>
         </div>
       </header>
 
@@ -61,22 +55,14 @@ export function Landing() {
               today’s weather and your plans.
             </p>
             <div className="hero__cta">
-              {user ? (
-                <Button to="/today" size="lg" icon="sparkle">
-                  Build today’s outfit
-                </Button>
-              ) : (
-                <>
-                  <Button size="lg" onClick={signUp}>
-                    Create your closet
-                  </Button>
-                  <Button size="lg" variant="secondary" onClick={signIn}>
-                    Sign in
-                  </Button>
-                </>
-              )}
+              <Button size="lg" onClick={signUp}>
+                Create your closet
+              </Button>
+              <Button size="lg" variant="secondary" onClick={signIn}>
+                Sign in
+              </Button>
             </div>
-            {mode === 'mock' && !user && <p className="hero__note">Demo mode: sign in uses a sample account with a seeded closet.</p>}
+            {mode === 'mock' && <p className="hero__note">Demo mode: sign in uses a sample account with a seeded closet.</p>}
           </div>
           <div className="hero-art" aria-hidden="true">
             <div className="hero-art__card">

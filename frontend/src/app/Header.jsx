@@ -1,26 +1,25 @@
 import { useEffect, useRef, useState } from 'react'
-import { Link, NavLink, Outlet, useLocation } from 'react-router-dom'
 import { useAuth } from '../auth/AuthContext.jsx'
-import { Button } from '../ui/Button.jsx'
 import { Icon } from '../ui/Icon.jsx'
 import { useTheme } from './theme.jsx'
 
-const NAV = [
-  { to: '/closet', label: 'Closet', icon: 'hanger', end: true },
-  { to: '/today', label: 'Today', icon: 'sparkle' },
-  { to: '/saved', label: 'Saved', icon: 'bookmark' },
-]
-
-export function Brand({ to = '/closet' }) {
-  return (
-    <Link to={to} className="brand" aria-label="AI Closet home">
+/** App name. With onClick it is a button (e.g. back to Today); otherwise plain text. */
+export function Brand({ onClick }) {
+  const inner = (
+    <>
       <span className="brand__mark" aria-hidden="true">
         <Icon name="hanger" size={18} strokeWidth={2} />
       </span>
       <span className="brand__name">
         AI <em>Closet</em>
       </span>
-    </Link>
+    </>
+  )
+  if (!onClick) return <span className="brand">{inner}</span>
+  return (
+    <button type="button" className="brand brand--btn" onClick={onClick} aria-label="AI Closet home">
+      {inner}
+    </button>
   )
 }
 
@@ -38,7 +37,7 @@ function initials(name = '') {
   return name.split(/\s+/).filter(Boolean).slice(0, 2).map((p) => p[0].toUpperCase()).join('') || '?'
 }
 
-function UserMenu() {
+export function UserMenu() {
   const { user, signOut } = useAuth()
   const [open, setOpen] = useState(false)
   const ref = useRef(null)
@@ -85,59 +84,16 @@ function UserMenu() {
   )
 }
 
-export function Shell() {
-  const { pathname } = useLocation()
-  useEffect(() => {
-    window.scrollTo?.({ top: 0 })
-  }, [pathname])
-
+export function AppHeader({ onHome }) {
   return (
-    <div className="shell">
-      <a className="skip-link" href="#main" onClick={(e) => { e.preventDefault(); document.getElementById('main')?.focus() }}>
-        Skip to content
-      </a>
-      <header className="topbar">
-        <div className="topbar__inner">
-          <Brand />
-          <nav className="topnav" aria-label="Main">
-            {NAV.map((n) => (
-              <NavLink key={n.to} to={n.to} end={n.end} className="topnav__link">
-                {n.label}
-              </NavLink>
-            ))}
-          </nav>
-          <div className="topbar__actions">
-            <Button to="/closet/add" size="sm" icon="plus" className="hide-sm">
-              Add piece
-            </Button>
-            <ThemeToggle />
-            <UserMenu />
-          </div>
+    <header className="topbar">
+      <div className="topbar__inner">
+        <Brand onClick={onHome} />
+        <div className="topbar__actions">
+          <ThemeToggle />
+          <UserMenu />
         </div>
-      </header>
-      <main className="page" id="main" tabIndex={-1}>
-        <Outlet />
-      </main>
-      <nav className="bottomnav" aria-label="Main">
-        {NAV.slice(0, 1).map((n) => (
-          <NavLink key={n.to} to={n.to} end className="bottomnav__link">
-            <Icon name={n.icon} size={22} />
-            <span>{n.label}</span>
-          </NavLink>
-        ))}
-        <NavLink to="/closet/add" className="bottomnav__link bottomnav__link--add">
-          <span className="bottomnav__plus">
-            <Icon name="plus" size={22} strokeWidth={2.2} />
-          </span>
-          <span>Add</span>
-        </NavLink>
-        {NAV.slice(1).map((n) => (
-          <NavLink key={n.to} to={n.to} className="bottomnav__link">
-            <Icon name={n.icon} size={22} />
-            <span>{n.label}</span>
-          </NavLink>
-        ))}
-      </nav>
-    </div>
+      </div>
+    </header>
   )
 }

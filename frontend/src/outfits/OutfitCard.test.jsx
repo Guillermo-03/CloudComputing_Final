@@ -1,6 +1,5 @@
 import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { MemoryRouter } from 'react-router-dom'
 import { describe, expect, it, vi } from 'vitest'
 import { ToastProvider } from '../ui/Toast.jsx'
 import { OutfitCard } from './OutfitCard.jsx'
@@ -18,11 +17,9 @@ const outfit = {
 
 function renderCard(client, props = {}) {
   return render(
-    <MemoryRouter>
-      <ToastProvider>
-        <OutfitCard outfit={outfit} client={client} {...props} />
-      </ToastProvider>
-    </MemoryRouter>,
+    <ToastProvider>
+      <OutfitCard outfit={outfit} client={client} {...props} />
+    </ToastProvider>,
   )
 }
 
@@ -44,5 +41,17 @@ describe('OutfitCard', () => {
     renderCard({ postEvent: vi.fn() }, { fallback: true })
     expect(screen.getByText(outfit.reason)).toBeInTheDocument()
     expect(screen.getByText(/backup pick/i)).toBeInTheDocument()
+  })
+
+  it('opens a piece and highlights its pieces while hovered', async () => {
+    const onOpenItem = vi.fn()
+    const onHighlight = vi.fn()
+    renderCard({ postEvent: vi.fn() }, { onOpenItem, onHighlight })
+    await userEvent.hover(screen.getByRole('article'))
+    expect(onHighlight).toHaveBeenLastCalledWith(['a'])
+    await userEvent.click(screen.getByRole('button', { name: /open white tee/i }))
+    expect(onOpenItem).toHaveBeenCalledWith(outfit.items[0])
+    await userEvent.unhover(screen.getByRole('article'))
+    expect(onHighlight).toHaveBeenLastCalledWith(null)
   })
 })

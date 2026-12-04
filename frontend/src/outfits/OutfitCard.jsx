@@ -1,5 +1,4 @@
 import { useRef, useState } from 'react'
-import { Link } from 'react-router-dom'
 import { api } from '../api/index.js'
 import { categoryLabel } from '../lib/catalog.js'
 import { formatDate, uuid } from '../lib/format.js'
@@ -16,18 +15,42 @@ const ORDER = ['outerwear', 'top', 'dress', 'bottom', 'shoes', 'accessory']
 /**
  * One outfit with feedback actions. Each action posts one event with a fresh
  * client_event_id; a synchronous ref guard plus disabled buttons stop double submits.
+ *
+ * onOpenItem(item) opens a piece; onHighlight(ids | null) fires while the card is
+ * hovered or focused so the closet grid can light up its pieces.
  */
-export function OutfitCard({ outfit, fallback = false, onSavedChange, showDate = false, client = api }) {
+export function OutfitCard({
+  outfit,
+  fallback = false,
+  onSavedChange,
+  onStatusChange,
+  initialStatus = null,
+  onOpenItem,
+  onHighlight,
+  showDate = false,
+  client = api,
+}) {
   const toast = useToast()
   const [saved, setSaved] = useState(Boolean(outfit.saved))
   const [pending, setPending] = useState(null)
-  const [status, setStatus] = useState(null) // 'rejected' | 'wore'
+  const [status, setStatusState] = useState(initialStatus) // 'rejected' | 'wore'
   const [rejectOpen, setRejectOpen] = useState(false)
   const [reason, setReason] = useState('')
   const inFlight = useRef(false)
   // One idempotency key per action, kept until the server confirms it, so a retry
   // after a lost response is deduplicated by client_event_id.
   const eventIds = useRef({})
+
+  const setStatus = (next) => {
+    setStatusState(next)
+    onStatusChange?.(outfit, next)
+  }
+  const ids = (outfit.items || []).map((i) => i.id)
+  const highlight = () => onHighlight?.(ids)
+  const unhighlight = (e) => {
+    if (e?.type === 'blur' && e.currentTarget.contains(e.relatedTarget)) return
+    onHighlight?.(null)
+  }
 
   const items = [...(outfit.items || [])].sort((a, b) => ORDER.indexOf(a.category) - ORDER.indexOf(b.category))
 
@@ -78,7 +101,14 @@ export function OutfitCard({ outfit, fallback = false, onSavedChange, showDate =
   const busy = pending !== null
 
   return (
-    <article className={`outfit ${status === 'rejected' ? 'outfit--rejected' : ''}`} aria-label={`Outfit ${outfit.position}`}>
+    <article
+      className={`outfit ${status === 'rejected' ? 'outfit--rejected' : ''}`}
+      aria-label={`Outfit ${outfit.position}`}
+      onMouseEnter={highlight}
+      onMouseLeave={unhighlight}
+      onFocus={highlight}
+      onBlur={unhighlight}
+    >
       <header className="outfit__head">
         <span className="outfit__num">Look {outfit.position}</span>
         <div className="outfit__tags">
@@ -96,9 +126,9 @@ export function OutfitCard({ outfit, fallback = false, onSavedChange, showDate =
       <ul className={`outfit__items outfit__items--${Math.min(items.length, 5)}`}>
         {items.map((item) => (
           <li key={item.id} className="outfit__item">
-            <Link to={`/items/${item.id}`} className="outfit__thumb" title={item.name}>
+            <button type="button" className="outfit__thumb" title={item.name} aria-label={`Open ${item.name}`} onClick={() => onOpenItem?.(item)}>
               <ItemImage item={item} />
-            </Link>
+            </button>
             <span className="outfit__item-name">{item.name}</span>
             <span className="outfit__item-cat">{categoryLabel(item.category)}</span>
           </li>

@@ -2,7 +2,7 @@
 //
 // Redirect URI is the site root (e.g. https://app.DOMAIN/) because Cognito callback
 // URLs can't contain '#'. On load, handleRedirect() picks up ?code=&state=, swaps the
-// code for tokens, then rewrites the URL to /#/closet.
+// code for tokens, then rewrites the URL to /.
 import { AuthError, friendlyAuthMessage } from './errors.js'
 import {
   buildAuthorizeUrl,
@@ -129,7 +129,7 @@ export function createCognitoAuth({
       storage.removeItem(KEYS.verifier)
       storage.removeItem(KEYS.state)
       if (!domain || !clientId) {
-        location.assign('/#/')
+        location.assign('/')
         return
       }
       const url = new URL(`https://${domain}/logout`)
@@ -147,12 +147,12 @@ export function createCognitoAuth({
       const error = params.get('error')
       if (!code && !error) return { handled: false, error: null }
 
-      const clean = (hash) => history.replaceState(null, '', `${location.pathname || '/'}${hash}`)
+      const clean = () => history.replaceState(null, '', location.pathname || '/')
 
       if (error) {
         consumeState(params.get('state'), storage)
         storage.removeItem(KEYS.verifier)
-        clean('#/')
+        clean()
         return {
           handled: true,
           error: friendlyAuthMessage(error, params.get('error_description') || undefined),
@@ -162,7 +162,7 @@ export function createCognitoAuth({
       const verifier = storage.getItem(KEYS.verifier)
       storage.removeItem(KEYS.verifier)
       if (!consumeState(params.get('state'), storage) || !verifier) {
-        clean('#/')
+        clean()
         return { handled: true, error: friendlyAuthMessage('invalid_state') }
       }
 
@@ -176,11 +176,11 @@ export function createCognitoAuth({
           code_verifier: verifier,
         })
         storeTokenResponse(data, null)
-        clean('#/closet')
+        clean()
         return { handled: true, error: null }
       } catch (e) {
         save(null)
-        clean('#/')
+        clean()
         return { handled: true, error: e.message || friendlyAuthMessage('token_exchange_failed') }
       }
     },
