@@ -1,0 +1,25 @@
+{
+  "latitude": 37.763283,
+  "longitude": -122.41286,
+  "generationtime_ms": 0.05,
+  "utc_offset_seconds": -28800,
+  "timezone": "America/Los_Angeles",
+  "timezone_abbreviation": "GMT-8",
+  "elevation": 18.0,
+  "current_units": {
+    "time": "iso8601",
+    "interval": "seconds",
+    "temperature_2m": "°C",
+    "apparent_temperature": "°C",
+    "wind_speed_10m": "km/h"
+  },
+  "current": {
+    "time": "2026-12-04T10:00",
+    "interval": 900,
+    "temperature_2m": 12.4,
+    "apparent_temperature": 10.1,
+    "wind_speed_10m": 18.0
+  },
+  "daily_units": {"time": "iso8601", "precipitation_probability_max": "%"},
+  "daily": {"time": ["2026-12-04"], "precipitation_probability_max": [60]}
+}
