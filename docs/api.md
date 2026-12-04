@@ -170,7 +170,7 @@ Body: `{ "content_type": "image/jpeg" }` (`image/jpeg`, `image/png` or `image/we
 {
   "upload_id": "uuid",
   "key": "uploads/<sub>/<upload_id>.jpg",
-  "url": "https://<bucket>.s3.amazonaws.com/",
+  "url": "https://<bucket>.s3.<region>.amazonaws.com/",
   "fields": { "key": "…", "Content-Type": "image/jpeg", "policy": "…", "x-amz-signature": "…" },
   "max_bytes": 5242880,
   "expires_in": 300
@@ -270,11 +270,12 @@ so an HTTP request can never reach this path, even with `"internal": true` in it
 
 | Action | Payload | Returns |
 |---|---|---|
-| `ping` | `{}` | `{ "ok": true, "db_version": "PostgreSQL 16.x" }` |
+| `ping` | `{}` | `{ "db_version": "PostgreSQL 16.x", "extensions": ["plpgsql", "vector"] }` (from `pg_extension`, sorted) |
 | `migrate` | `{}` | `{ "applied": ["001_core.sql"] }` |
 | `list_available_items` | `{ "user_sub" }` | `{ "items": [Item] }` (max 150, with `image_url`) |
 | `ensure_user` | `{ "user_sub", "email" }` | `{ "ok": true }` |
-| `save_outfit_request` | `{ "user_sub", "request": {weather, occasion, note, model, prompt_version, latency_ms, cost_usd, fallback_used}, "outfits": [{position, item_ids, reason}] }` | `{ "request_id", "outfits": [Outfit] }` |
+| `save_outfit_request` | `{ "user_sub", "request": {weather, occasion, note, model, prompt_version, latency_ms, cost_usd, fallback_used}, "outfits": [{position, item_ids, reason}] }` | `{ "request_id", "outfits": [Outfit] }`. `outfits` may be `[]` (the request row is still saved); `model` and `prompt_version` may be null. Every item must be the user's and `available`, else `validation_failed` and nothing is saved |
 
 Replies are `{ "ok": true, "data": … }` or `{ "ok": false, "error": { "code", "message" } }`.
+The **Returns** column is the `data` value.
 Unknown actions return `{ "ok": false, "error": { "code": "unknown_action" } }`.

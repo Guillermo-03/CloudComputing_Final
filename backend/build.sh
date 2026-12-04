@@ -10,6 +10,8 @@ cd "$(dirname "$0")"
 if [ $# -gt 0 ]; then FUNCS=("$@"); else FUNCS=(api ai); fi
 PY_VERSION=3.13
 PLATFORM=manylinux2014_x86_64
+RDS_CA_URL=https://truststore.pki.rds.amazonaws.com/global/global-bundle.pem
+CA_NAME=rds-global-bundle.pem
 
 rm -rf .build && mkdir -p .build dist
 
@@ -36,12 +38,23 @@ for fn in "${FUNCS[@]}"; do
   fi
 
   # Never ship tests, caches, env files or keys.
-  find "$out" \( -name '__pycache__' -o -name 'tests' -o -name '*.dist-info' \) -prune -exec rm -rf {} +
+  # Keep *.dist-info: scramp (pg8000) reads its own version metadata at import time.
+  find "$out" \( -name '__pycache__' -o -name 'tests' \) -prune -exec rm -rf {} +
   find "$out" \( -name '.env*' -o -name '*.pem' -o -name 'requirements*.txt' -o -name '*.pyc' \) -delete
+
+  # api talks to RDS over verified TLS: bundle the public RDS CA certificates.
+  # Downloaded at build time, never committed (*.pem is git-ignored).
+  if [ "$fn" = "api" ]; then
+    ca="$out/functions/api/$CA_NAME"
+    curl -fsSL --retry 3 --max-time 60 -o "$ca" "$RDS_CA_URL"
+    if ! grep -q 'BEGIN CERTIFICATE' "$ca" || grep -q 'PRIVATE KEY' "$ca"; then
+      echo "refusing: $RDS_CA_URL did not return a certificate bundle" >&2; exit 1
+    fi
+  fi
 
   rm -f "dist/$fn.zip"
   (cd "$out" && zip -qr9 "../../dist/$fn.zip" .)
-  if unzip -l "dist/$fn.zip" | grep -qE '\.env|\.pem$'; then
+  if unzip -Z1 "dist/$fn.zip" | grep -v "^functions/api/$CA_NAME\$" | grep -qE '\.env|\.pem$'; then
     echo "refusing: secret-like file inside dist/$fn.zip" >&2; exit 1
   fi
   printf '%-8s %s\n' "$fn.zip" "$(du -h "dist/$fn.zip" | cut -f1)"
