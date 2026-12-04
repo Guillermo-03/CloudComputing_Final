@@ -10,6 +10,7 @@ import os
 import re
 import time
 import uuid
+from dataclasses import dataclass
 from typing import Any
 from urllib.parse import urlsplit
 
@@ -31,6 +32,9 @@ from functions.ai import internal
 PRESIGN_SECONDS = 3600
 MAX_PHOTO_BYTES = 5 * 1024 * 1024
 BUDGET_S = 27.0  # API Gateway cuts integrations at 30 s
+OUTFIT_LLM_MAX_S = 18.0  # /outfits: LLM must finish by this many seconds after start
+SAVE_RESERVE_S = 8.0  # ...and leave at least this much for save_outfit_request
+MIN_SAVE_S = 3.0  # skip the save (return unsaved outfits) with less time than this
 EXT_BY_TYPE = {"image/jpeg": "jpg", "image/png": "png", "image/webp": "webp"}
 TYPE_BY_EXT = {v: k for k, v in EXT_BY_TYPE.items()} | {"jpeg": "image/jpeg"}
 _UUID_RE = re.compile(
@@ -63,16 +67,30 @@ def _presign(key: str) -> str:
     )
 
 
-def _deadline(context: Any, started: float) -> float:
-    budget = BUDGET_S
-    get_ms = getattr(context, "get_remaining_time_in_millis", None)
-    if callable(get_ms):
-        budget = min(budget, get_ms() / 1000 - 1.5)
-    return started + budget
+@dataclass
+class Budget:
+    """One request-wide time budget (time.monotonic() based)."""
+
+    started: float
+    end: float
+
+    def left(self) -> float:
+        return self.end - time.monotonic()
+
+    @classmethod
+    def for_request(cls, context: Any, started: float) -> Budget:
+        budget = BUDGET_S
+        get_ms = getattr(context, "get_remaining_time_in_millis", None)
+        if callable(get_ms):
+            budget = min(budget, get_ms() / 1000 - 1.5)
+        return cls(started=started, end=started + budget)
 
 
 def _require_turnstile(req: Request, body: dict) -> None:
-    if not turnstile.verify(body.get("turnstile_token"), req.source_ip):
+    # Traffic arrives through Cloudflare, so source_ip is an edge IP: use the client IP
+    # Cloudflare forwards, or send none.
+    client_ip = (req.headers.get("cf-connecting-ip") or "").strip() or None
+    if not turnstile.verify(body.get("turnstile_token"), client_ip):
         raise ApiError(400, "turnstile_failed", "Please complete the human check and try again.")
 
 
@@ -136,7 +154,7 @@ def _draft(fields: dict, *, source_url, image_key, tag_source: str) -> dict:
 # --- routes ---------------------------------------------------------------------------
 
 
-def post_imports(req: Request, sub: str, deadline: float) -> tuple[int, Any]:
+def post_imports(req: Request, sub: str, budget: Budget) -> tuple[int, Any]:
     body = req.json()
     url = body.get("url")
     if not isinstance(url, str) or not url.strip() or len(url.strip()) > 2048:
@@ -145,7 +163,7 @@ def post_imports(req: Request, sub: str, deadline: float) -> tuple[int, Any]:
     _require_turnstile(req, body)
 
     try:
-        page = fetch.fetch_html(url)
+        page = fetch.fetch_html(url, deadline=budget.end)
         info = parse.parse_product(page.html, page.url)
     except fetch.UnsafeURL as exc:
         raise ApiError(400, "unsafe_url", "That link can't be imported.") from exc
@@ -163,7 +181,7 @@ def post_imports(req: Request, sub: str, deadline: float) -> tuple[int, Any]:
     image_bytes, ctype, image_key = None, None, None
     if info.image_url:
         try:
-            image_bytes, ctype = fetch.fetch_image(info.image_url)
+            image_bytes, ctype = fetch.fetch_image(info.image_url, deadline=budget.end)
         except fetch.FetchError as exc:
             log("import_image_skipped", req.request_id, error=type(exc).__name__)
     if image_bytes:
@@ -177,7 +195,7 @@ def post_imports(req: Request, sub: str, deadline: float) -> tuple[int, Any]:
             info.color_text,
             image_bytes,
             ctype,
-            deadline=deadline,
+            deadline=budget.end,
             request_id=req.request_id,
         ).fields
         if not fields.get("brand") and info.brand:
@@ -189,7 +207,7 @@ def post_imports(req: Request, sub: str, deadline: float) -> tuple[int, Any]:
     return 200, _draft(fields, source_url=url, image_key=image_key, tag_source="link")
 
 
-def post_upload_tags(req: Request, sub: str, deadline: float) -> tuple[int, Any]:
+def post_upload_tags(req: Request, sub: str, budget: Budget) -> tuple[int, Any]:
     upload_id = (req.path_params.get("upload_id") or "").strip()
     if not _UUID_RE.match(upload_id):
         raise bad_request("Invalid upload id.", {"upload_id": "Must be a UUID."})
@@ -209,7 +227,7 @@ def post_upload_tags(req: Request, sub: str, deadline: float) -> tuple[int, Any]
 
     try:
         res = tags.tag_item(
-            None, None, None, data, ctype, deadline=deadline, request_id=req.request_id
+            None, None, None, data, ctype, deadline=budget.end, request_id=req.request_id
         )
     except llm.AIDisabled as exc:
         raise ApiError(503, "ai_disabled", "Photo tagging is turned off right now.") from exc
@@ -218,11 +236,11 @@ def post_upload_tags(req: Request, sub: str, deadline: float) -> tuple[int, Any]
     return 200, _draft(res.fields, source_url=None, image_key=key, tag_source="photo")
 
 
-def get_weather(req: Request, sub: str, deadline: float) -> tuple[int, Any]:
+def get_weather(req: Request, sub: str, budget: Budget) -> tuple[int, Any]:
     return 200, _get_weather(_location(req.query))
 
 
-def post_outfits(req: Request, sub: str, deadline: float) -> tuple[int, Any]:
+def post_outfits(req: Request, sub: str, budget: Budget) -> tuple[int, Any]:
     body = req.json()
     loc = _location(body)
     occasion, note = body.get("occasion"), body.get("note")
@@ -234,7 +252,15 @@ def post_outfits(req: Request, sub: str, deadline: float) -> tuple[int, Any]:
     _require_turnstile(req, body)
 
     wx = _get_weather(loc)
-    data = internal.call("list_available_items", {"user_sub": sub}, req.request_id) or {}
+    data = (
+        internal.call(
+            "list_available_items",
+            {"user_sub": sub},
+            req.request_id,
+            timeout=max(1.0, budget.left() - 1),
+        )
+        or {}
+    )
     items = [
         it
         for it in data.get("items") or []
@@ -242,7 +268,10 @@ def post_outfits(req: Request, sub: str, deadline: float) -> tuple[int, Any]:
     ]
     closet = {it["id"]: it for it in items}
 
-    result = outfits.pick(items, wx, occasion, note, deadline=deadline, request_id=req.request_id)
+    llm_deadline = min(budget.started + OUTFIT_LLM_MAX_S, budget.end - SAVE_RESERVE_S)
+    result = outfits.pick(
+        items, wx, occasion, note, deadline=llm_deadline, request_id=req.request_id
+    )
     save_payload = {
         "user_sub": sub,
         "request": {
@@ -260,12 +289,21 @@ def post_outfits(req: Request, sub: str, deadline: float) -> tuple[int, Any]:
             for n, o in enumerate(result.outfits, start=1)
         ],
     }
-    try:
-        saved = internal.call("save_outfit_request", save_payload, req.request_id) or {}
-    except ApiError:
-        if result.outfits:
-            raise
-        saved = {}  # nothing to show anyway; still answer with the "what's missing" message
+    left = budget.left()
+    if left < MIN_SAVE_S:
+        # Answer inside API Gateway's 30 s rather than 504; these outfits are just unsaved.
+        log("outfit_save_skipped", req.request_id, seconds_left=round(left, 2))
+        saved = {}
+    else:
+        try:
+            saved = (
+                internal.call("save_outfit_request", save_payload, req.request_id, timeout=left - 1)
+                or {}
+            )
+        except ApiError:
+            if result.outfits:
+                raise
+            saved = {}  # nothing to show anyway; still answer with the "what's missing" message
 
     saved_outfits = saved.get("outfits") or []
     out = []
@@ -306,7 +344,7 @@ def handler(event: dict, context: Any) -> dict:
         route = ROUTES.get(req.route_key)
         if route is None:
             raise not_found("Unknown route.")
-        status, body = route(req, sub, _deadline(context, started))
+        status, body = route(req, sub, Budget.for_request(context, started))
         return response(status, body, req.request_id)
     except ApiError as err:
         status = err.status

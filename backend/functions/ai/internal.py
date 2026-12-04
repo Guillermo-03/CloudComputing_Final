@@ -8,29 +8,44 @@ from typing import Any
 
 from ai_core.httpkit import ApiError, log
 
-_client = None
+DEFAULT_READ_TIMEOUT = 15.0
+_clients: dict[float, Any] = {}
 
 
-def _lambda_client():
-    global _client
-    if _client is None:
-        import boto3
-        from botocore.config import Config
+def _make_client(read_timeout: float):
+    import boto3
+    from botocore.config import Config
 
-        _client = boto3.client(
-            "lambda",
-            config=Config(
-                connect_timeout=3,
-                read_timeout=15,
-                retries={"mode": "standard", "total_max_attempts": 1},
-            ),
-        )
-    return _client
+    # One attempt only: save_outfit_request is not idempotent, and the caller owns the budget.
+    return boto3.client(
+        "lambda",
+        config=Config(
+            connect_timeout=min(3.0, read_timeout),
+            read_timeout=read_timeout,
+            retries={"mode": "standard", "total_max_attempts": 1},
+        ),
+    )
 
 
-def call(action: str, payload: dict, request_id: str, client: Any = None) -> Any:
-    """Invoke `api` synchronously and return `data`, or raise ApiError(502)."""
-    client = client or _lambda_client()
+def _lambda_client(read_timeout: float):
+    key = round(max(1.0, read_timeout), 1)
+    if key not in _clients:
+        _clients[key] = _make_client(key)
+    return _clients[key]
+
+
+def call(
+    action: str,
+    payload: dict,
+    request_id: str,
+    client: Any = None,
+    timeout: float | None = None,
+) -> Any:
+    """Invoke `api` synchronously and return `data`, or raise ApiError(502).
+
+    `timeout` is the read timeout in seconds (the caller passes its remaining budget).
+    """
+    client = client or _lambda_client(timeout if timeout is not None else DEFAULT_READ_TIMEOUT)
     event = {"internal": True, "action": action, "payload": payload, "request_id": request_id}
     try:
         resp = client.invoke(

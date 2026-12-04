@@ -51,7 +51,8 @@ Checked on the first URL **and on every redirect**:
    swap the address), while TLS uses the real hostname for SNI and certificate checks and
    the Host header carries the hostname.
 4. Redirects are followed by hand, at most 3; relative `Location` values are resolved.
-5. Caps: 5 s per socket operation, 8 s overall, HTML at most 2 MB (streamed, aborted past
+5. Caps: socket timeout min(5 s, time left) set before connect and every read, 8 s overall
+   (or less if the caller passes a request deadline), HTML at most 2 MB (streamed, aborted past
    the cap), content type `text/html` or `application/xhtml+xml`. Images: `image/jpeg`,
    `image/png` or `image/webp`, at most 5 MB.
 6. Typed errors: `UnsafeURL`, `Blocked` (401/403/429/503 or a bot-check page), `NotHTML`,

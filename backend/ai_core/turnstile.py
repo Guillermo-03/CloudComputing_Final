@@ -8,7 +8,7 @@ from urllib.parse import urlencode
 from urllib.request import Request, urlopen
 
 VERIFY_URL = "https://challenges.cloudflare.com/turnstile/v0/siteverify"
-TIMEOUT = 5.0
+TIMEOUT = 3.0
 
 
 class TurnstileMisconfigured(Exception):

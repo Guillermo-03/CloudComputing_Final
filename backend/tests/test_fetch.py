@@ -59,10 +59,22 @@ def server(monkeypatch):
     """Scripted connections: routes[(host, path)] -> FakeResponse or exception."""
     routes = {}
     seen = []
+    conns = []
+    server_conns = conns
+
+    class FakeSock:
+        def __init__(self):
+            self.timeouts = []
+
+        def settimeout(self, t):
+            self.timeouts.append(t)
 
     class FakeConn:
         def __init__(self, host, ip, timeout):
             self.host, self.ip, self.timeout = host, ip, timeout
+            self.connect_timeout = timeout
+            self.sock = FakeSock()
+            conns.append(self)
 
         def request(self, method, path, headers=None):
             seen.append({"host": self.host, "ip": self.ip, "path": path, "headers": headers})
@@ -78,6 +90,7 @@ def server(monkeypatch):
             pass
 
     monkeypatch.setattr(fetch, "_connection_factory", FakeConn)
+    monkeypatch.setattr(fetch, "_last_conns", server_conns, raising=False)
     return routes, seen
 
 
@@ -361,3 +374,58 @@ def test_default_context_verifies_certificates():
     conn = fetch.PinnedHTTPSConnection("shop.example", PUBLIC_IP, timeout=5)
     assert conn._context.verify_mode == ssl.CERT_REQUIRED
     assert conn._context.check_hostname is True
+
+
+# --- request deadline ---------------------------------------------------------------
+
+
+def test_expired_request_deadline_fails_before_connecting(dns, server):
+    import time
+
+    routes, seen = server
+    dns["shop.example"] = [PUBLIC_IP]
+    routes[("shop.example", "/p")] = FakeResponse(200, HTML, b"<html>ok</html>")
+    with pytest.raises(fetch.FetchTimeout):
+        fetch.fetch_html("https://shop.example/p", deadline=time.monotonic() - 1)
+    assert seen == []
+
+
+def test_socket_timeout_shrinks_to_time_left(dns, server, monkeypatch):
+    routes, _ = server
+    dns["shop.example"] = [PUBLIC_IP]
+    clock = {"t": 100.0}
+    monkeypatch.setattr(fetch.time, "monotonic", lambda: clock["t"])
+
+    def tick():
+        clock["t"] += 1.0
+
+    routes[("shop.example", "/p")] = FakeResponse(200, HTML, b"a" * 100, chunk_hook=tick)
+    fetch.fetch_html("https://shop.example/p", deadline=102.5)
+    conn = fetch._last_conns[0]
+    assert conn.connect_timeout == pytest.approx(2.5)  # min(5 s, 2.5 s left) before connect
+    assert conn.sock.timeouts[0] == pytest.approx(2.5)  # before the first read
+    assert all(t <= 5 for t in conn.sock.timeouts)
+    assert conn.sock.timeouts[1] == pytest.approx(1.5)  # shrinks as time passes
+
+
+def test_request_deadline_hit_mid_read_raises_timeout(dns, server, monkeypatch):
+    routes, _ = server
+    dns["shop.example"] = [PUBLIC_IP]
+    clock = {"t": 100.0}
+    monkeypatch.setattr(fetch.time, "monotonic", lambda: clock["t"])
+
+    def tick():
+        clock["t"] += 1.0
+
+    big = b"a" * (fetch.CHUNK * 4)
+    routes[("shop.example", "/p")] = FakeResponse(200, HTML, big, chunk_hook=tick)
+    with pytest.raises(fetch.FetchTimeout):
+        fetch.fetch_html("https://shop.example/p", deadline=102.0)
+
+
+def test_fetch_image_honors_request_deadline(dns, server):
+    import time
+
+    dns["cdn.example"] = [PUBLIC_IP]
+    with pytest.raises(fetch.FetchTimeout):
+        fetch.fetch_image("https://cdn.example/i.jpg", deadline=time.monotonic() - 1)

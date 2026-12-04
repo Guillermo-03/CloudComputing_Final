@@ -58,3 +58,9 @@ def test_secret_unset_is_misconfig(post, monkeypatch):
     monkeypatch.delenv("TURNSTILE_SECRET_KEY")
     with pytest.raises(turnstile.TurnstileMisconfigured):
         turnstile.verify("tok", "1.2.3.4")
+
+
+def test_timeout_is_3_seconds(post):
+    turnstile.verify("tok", None)
+    assert post["calls"][0]["timeout"] == 3
+    assert "remoteip" not in parse_qs(post["calls"][0]["req"].data.decode())

@@ -184,14 +184,16 @@ PRODUCT_HTML = """
 def store(monkeypatch):
     state = {"html": PRODUCT_HTML, "image": (b"\xff\xd8\xff", "image/jpeg"), "seen": []}
 
-    def fake_fetch_html(url):
+    def fake_fetch_html(url, deadline=None):
         state["seen"].append(url)
+        state["html_deadline"] = deadline
         if isinstance(state["html"], Exception):
             raise state["html"]
         return fetch.Page(url=url, html=state["html"])
 
-    def fake_fetch_image(url):
+    def fake_fetch_image(url, deadline=None):
         state["seen"].append(url)
+        state["image_deadline"] = deadline
         if isinstance(state["image"], Exception):
             raise state["image"]
         return state["image"]
@@ -233,7 +235,7 @@ def test_import_returns_draft_and_stores_image(s3, turnstile_ok, store, monkeypa
     assert obj["Body"].read() == b"\xff\xd8\xff" and obj["ContentType"] == "image/jpeg"
     assert store["seen"][1] == "https://store.example/img/jeans.jpg"
     assert calls[0][0] == "Slim Fit Jeans" and calls[0][3] == b"\xff\xd8\xff"
-    assert turnstile_ok == [("good", "203.0.113.9")]
+    assert turnstile_ok == [("good", None)]  # no cf-connecting-ip: omit remoteip
 
 
 def test_import_llm_failure_still_returns_draft(s3, turnstile_ok, store, monkeypatch):
@@ -397,10 +399,11 @@ CLOSET = [
 
 @pytest.fixture
 def api(monkeypatch):
-    state = {"calls": [], "items": CLOSET}
+    state = {"calls": [], "items": CLOSET, "timeouts": []}
 
-    def fake_call(action, payload, request_id):
+    def fake_call(action, payload, request_id, **kw):
         state["calls"].append((action, payload, request_id))
+        state["timeouts"].append(kw.get("timeout"))
         if action == "list_available_items":
             return {"items": state["items"]}
         if action == "save_outfit_request":
@@ -526,7 +529,7 @@ def test_outfits_by_city(turnstile_ok, api, monkeypatch):
 
 
 def test_outfits_empty_still_answers_if_save_fails(turnstile_ok, monkeypatch):
-    def fake_call(action, payload, request_id):
+    def fake_call(action, payload, request_id, **kw):
         if action == "list_available_items":
             return {"items": []}
         raise h.ApiError(502, "upstream_failed", "x")
@@ -541,7 +544,7 @@ def test_outfits_empty_still_answers_if_save_fails(turnstile_ok, monkeypatch):
 
 
 def test_outfits_save_failure_with_outfits_is_502(turnstile_ok, monkeypatch):
-    def fake_call(action, payload, request_id):
+    def fake_call(action, payload, request_id, **kw):
         if action == "list_available_items":
             return {"items": CLOSET}
         raise h.ApiError(502, "upstream_failed", "x")
@@ -550,3 +553,88 @@ def test_outfits_save_failure_with_outfits_is_502(turnstile_ok, monkeypatch):
     monkeypatch.setattr(h.internal, "call", fake_call)
     monkeypatch.setattr(h.weather, "get_weather", lambda **kw: WEATHER)
     assert h.handler(outfits_event(), None)["statusCode"] == 502
+
+
+# --- time budget (API Gateway cuts integrations at 30 s) -------------------------------
+
+
+class Ctx:
+    def __init__(self, remaining_ms):
+        self.remaining_ms = remaining_ms
+
+    def get_remaining_time_in_millis(self):
+        return self.remaining_ms
+
+
+@pytest.fixture
+def clock(monkeypatch):
+    state = {"t": 1000.0}
+    monkeypatch.setattr(h.time, "monotonic", lambda: state["t"])
+    return state
+
+
+def fake_pick(monkeypatch, clock, advance):
+    seen = {}
+
+    def pick(items, wx, occasion, note, *, deadline=None, request_id=None):
+        seen["deadline"] = deadline
+        clock["t"] += advance
+        return h.outfits.PickResult(
+            outfits=[
+                {"item_ids": [CLOSET[1]["id"], CLOSET[2]["id"], CLOSET[3]["id"]], "reason": "r"}
+            ],
+            weather_summary="s",
+            fallback_used=False,
+            model="m",
+            prompt_version="pick_outfits.v1",
+        )
+
+    monkeypatch.setattr(h.outfits, "pick", pick)
+    return seen
+
+
+def test_outfits_llm_deadline_capped_at_18s(turnstile_ok, api, clock, monkeypatch):
+    seen = fake_pick(monkeypatch, clock, advance=1)
+    h.handler(outfits_event(), Ctx(29_000))
+    assert seen["deadline"] == pytest.approx(1018.0)
+
+
+def test_outfits_llm_deadline_reserves_8s_for_save(turnstile_ok, api, clock, monkeypatch):
+    seen = fake_pick(monkeypatch, clock, advance=1)
+    h.handler(outfits_event(), Ctx(20_000))  # budget ends at 1000 + 18.5
+    assert seen["deadline"] == pytest.approx(1010.5)
+
+
+def test_outfits_save_gets_remaining_budget(turnstile_ok, api, clock, monkeypatch):
+    fake_pick(monkeypatch, clock, advance=10)
+    resp = h.handler(outfits_event(), Ctx(29_000))
+    assert resp["statusCode"] == 200
+    assert [c[0] for c in api["calls"]] == ["list_available_items", "save_outfit_request"]
+    assert api["timeouts"][0] == pytest.approx(26.0)  # 27 s budget - 1 s
+    assert api["timeouts"][1] == pytest.approx(16.0)  # 17 s left - 1 s
+
+
+def test_outfits_save_skipped_when_under_3s_left(turnstile_ok, api, clock, monkeypatch, capsys):
+    fake_pick(monkeypatch, clock, advance=24.5)  # 2.5 s left of 27 s
+    resp = h.handler(outfits_event(), Ctx(29_000))
+    assert resp["statusCode"] == 200
+    b = body_of(resp)
+    assert b["request_id"] is None and len(b["outfits"]) == 1
+    assert b["outfits"][0]["items"]
+    assert [c[0] for c in api["calls"]] == ["list_available_items"]
+    assert '"outfit_save_skipped"' in capsys.readouterr().out
+
+
+def test_imports_pass_request_deadline_to_fetch(s3, turnstile_ok, store, clock, monkeypatch):
+    fake_tags(monkeypatch)
+    h.handler(import_event(), Ctx(29_000))
+    assert store["html_deadline"] == pytest.approx(1027.0)
+    assert store["image_deadline"] == pytest.approx(1027.0)
+
+
+def test_turnstile_uses_cf_connecting_ip(s3, turnstile_ok, store, monkeypatch):
+    fake_tags(monkeypatch)
+    ev = import_event()
+    ev["headers"]["CF-Connecting-IP"] = "198.51.100.7"
+    h.handler(ev, None)
+    assert turnstile_ok[-1] == ("good", "198.51.100.7")

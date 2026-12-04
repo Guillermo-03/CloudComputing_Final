@@ -206,15 +206,37 @@ def _media_type(value: str | None) -> tuple[str, str | None]:
     return parts[0].lower(), charset
 
 
-def _get(url: str, accept: str, allowed_types: tuple[str, ...], max_bytes: int, wrong_type):
+def _op_timeout(deadline: float) -> float:
+    """Per-operation socket timeout: min(5 s, time left). Raises once the deadline passed."""
+    left = deadline - time.monotonic()
+    if left <= 0:
+        raise FetchTimeout("The page took too long.")
+    return min(SOCKET_TIMEOUT, left)
+
+
+def _set_timeout(conn, timeout: float) -> None:
+    conn.timeout = timeout
+    sock = getattr(conn, "sock", None)
+    if sock is not None:
+        sock.settimeout(timeout)
+
+
+def _get(
+    url: str,
+    accept: str,
+    allowed_types: tuple[str, ...],
+    max_bytes: int,
+    wrong_type,
+    request_deadline: float | None = None,
+):
     deadline = time.monotonic() + OVERALL_DEADLINE
+    if request_deadline is not None:
+        deadline = min(deadline, request_deadline)
     for _hop in range(MAX_REDIRECTS + 1):
         host, path = check_url(url)
+        _op_timeout(deadline)
         ip = resolve_safe(host)
-        left = deadline - time.monotonic()
-        if left <= 0:
-            raise FetchTimeout("The page took too long.")
-        conn = _connection_factory(host, ip, timeout=min(SOCKET_TIMEOUT, left))
+        conn = _connection_factory(host, ip, timeout=_op_timeout(deadline))
         try:
             try:
                 conn.request(
@@ -248,8 +270,7 @@ def _get(url: str, accept: str, allowed_types: tuple[str, ...], max_bytes: int, 
                 chunks: list[bytes] = []
                 total = 0
                 while True:
-                    if time.monotonic() > deadline:
-                        raise FetchTimeout("The page took too long.")
+                    _set_timeout(conn, _op_timeout(deadline))
                     chunk = resp.read(CHUNK)
                     if not chunk:
                         break
@@ -279,13 +300,15 @@ def looks_like_bot_wall(html: str) -> bool:
     return "application/ld+json" not in low and "og:title" not in low
 
 
-def fetch_html(url: str) -> Page:
+def fetch_html(url: str, deadline: float | None = None) -> Page:
+    """Fetch a page. `deadline` (time.monotonic()) caps the whole fetch, on top of 8 s."""
     final, _ctype, charset, body = _get(
         url,
         "text/html,application/xhtml+xml;q=0.9,*/*;q=0.8",
         HTML_TYPES,
         MAX_HTML_BYTES,
         NotHTML,
+        deadline,
     )
     try:
         html = body.decode(charset or "utf-8", errors="replace")
@@ -296,9 +319,14 @@ def fetch_html(url: str) -> Page:
     return Page(url=final, html=html)
 
 
-def fetch_image(url: str) -> tuple[bytes, str]:
+def fetch_image(url: str, deadline: float | None = None) -> tuple[bytes, str]:
     _final, ctype, _charset, body = _get(
-        url, "image/webp,image/png,image/jpeg;q=0.9", IMAGE_TYPES, MAX_IMAGE_BYTES, NotImage
+        url,
+        "image/webp,image/png,image/jpeg;q=0.9",
+        IMAGE_TYPES,
+        MAX_IMAGE_BYTES,
+        NotImage,
+        deadline,
     )
     if not body:
         raise NotImage("Empty image.")
