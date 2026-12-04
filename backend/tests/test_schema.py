@@ -85,9 +85,20 @@ def _outfit(db):
     req = db.run("INSERT INTO outfit_requests (user_sub) VALUES ('u1') RETURNING id")[0][0]
     return db.run(
         "INSERT INTO outfits (request_id, user_sub, position, item_ids, reason) "
-        "VALUES (:r, 'u1', 1, '{}', 'ok') RETURNING id",
+        "VALUES (:r, 'u1', 1, ARRAY[CAST(:i AS uuid)], 'ok') RETURNING id",
         r=req,
+        i=str(uuid.uuid4()),
     )[0][0]
+
+
+def test_outfit_needs_at_least_one_item(mdb):
+    req = mdb.run("INSERT INTO outfit_requests (user_sub) VALUES ('u1') RETURNING id")[0][0]
+    with pytest.raises(DatabaseError):
+        mdb.run(
+            "INSERT INTO outfits (request_id, user_sub, position, item_ids) "
+            "VALUES (:r, 'u1', 1, '{}')",
+            r=req,
+        )
 
 
 def test_duplicate_client_event_id_rejected(mdb):
