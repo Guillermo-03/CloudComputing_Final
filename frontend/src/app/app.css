@@ -8,11 +8,11 @@
   border-radius: var(--radius-pill);
   background: var(--color-ink);
   color: var(--color-on-ink);
-  transform: translateY(-200%);
-  transition: transform var(--dur) var(--ease);
+  clip-path: inset(50%);
+  white-space: nowrap;
 }
 .skip-link:focus {
-  transform: none;
+  clip-path: none;
 }
 
 .topbar {
@@ -1096,8 +1096,10 @@
   margin: var(--space-1) 0;
 }
 .weather__unit {
-  font-size: 1.6rem;
-  vertical-align: top;
+  font-family: var(--font-sans);
+  font-size: 1.4rem;
+  font-weight: var(--weight-medium);
+  vertical-align: 1.5rem;
   margin-left: 2px;
 }
 .weather__f {
@@ -1134,8 +1136,14 @@
 }
 .weather__stats dd {
   margin-top: 2px;
-  font-size: var(--text-lg);
+  font-size: var(--text-md);
   font-weight: var(--weight-bold);
+  white-space: nowrap;
+}
+@media (min-width: 420px) {
+  .weather__stats dd {
+    font-size: var(--text-lg);
+  }
 }
 .weather__change {
   --btn-fg: #fff;
@@ -1236,10 +1244,11 @@
 .outfit__items--2 {
   grid-template-columns: repeat(3, minmax(0, 1fr));
 }
-@media (max-width: 420px) {
+@media (max-width: 480px) {
   .outfit__items--4,
   .outfit__items--5 {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: var(--space-2);
   }
 }
 .outfit__item {

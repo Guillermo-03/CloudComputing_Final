@@ -21,7 +21,8 @@ export function WeatherCard({ weather, onChangeLocation }) {
             <Icon name="pin" size={14} /> {weather.location}
           </p>
           <p className="weather__temp">
-            {Math.round(weather.temp_c)}°<span className="weather__unit">C</span>
+            {Math.round(weather.temp_c)}
+            <span className="weather__unit">°C</span>
             <span className="weather__f">{cToF(weather.temp_c)}°F</span>
           </p>
           <p className="weather__summary">{weather.summary}</p>

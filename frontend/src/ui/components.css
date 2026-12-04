@@ -408,7 +408,7 @@ button.swatch:hover {
   color: var(--color-text);
 }
 .segmented__opt.is-checked {
-  background: var(--color-surface);
+  background: var(--color-segment-on);
   color: var(--color-text);
   box-shadow: var(--shadow-sm);
 }
@@ -417,8 +417,9 @@ button.swatch:hover {
 }
 .segmented--xs .segmented__opt {
   height: 28px;
-  font-size: var(--text-xs);
-  padding: 0 var(--space-1);
+  font-size: 11px;
+  padding: 0 2px;
+  text-overflow: clip;
 }
 
 /* ---------- Empty state ---------- */

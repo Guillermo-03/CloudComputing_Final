@@ -69,9 +69,6 @@ export function ClosetPage() {
             </p>
           )}
         </div>
-        <Button to="/closet/add" icon="plus" className="hide-sm">
-          Add piece
-        </Button>
       </header>
 
       {items && items.length > 0 && (
