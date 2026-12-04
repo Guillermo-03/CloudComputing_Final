@@ -109,6 +109,9 @@ def _check_outfits(outfits: Any) -> list[dict[str, Any]]:
                 {f"outfits[{n}]": "Needs position 1-10, 1-10 item UUIDs and a short reason."},
             )
         clean.append({"position": pos, "item_ids": [i.lower() for i in ids], "reason": reason})
+    positions = [o["position"] for o in clean]
+    if len(set(positions)) != len(positions):
+        raise bad_request("Invalid outfits.", {"outfits": "Each outfit needs a unique position."})
     return clean
 
 

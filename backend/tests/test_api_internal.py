@@ -184,6 +184,7 @@ def test_save_outfit_request_rejects_foreign_or_unavailable_items(app, api_db):
         lambda p: p["request"].update(fallback_used="no"),
         lambda p: p["outfits"][0].update(position=0),
         lambda p: p["outfits"][0].update(item_ids="x"),
+        lambda p: p["outfits"].append(dict(p["outfits"][0])),  # duplicate position
     ],
 )
 def test_save_outfit_request_validates_payload(app, mutate):

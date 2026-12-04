@@ -63,7 +63,7 @@ CREATE TABLE outfits (
   request_id uuid NOT NULL,
   user_sub   text NOT NULL REFERENCES users (sub) ON DELETE CASCADE,
   position   smallint NOT NULL CHECK (position BETWEEN 1 AND 10),
-  item_ids   uuid[] NOT NULL CHECK (cardinality(item_ids) <= 10),
+  item_ids   uuid[] NOT NULL CHECK (cardinality(item_ids) BETWEEN 1 AND 10),
   reason     text NULL CHECK (reason IS NULL OR length(reason) <= 1000),
   saved      boolean NOT NULL DEFAULT false,
   created_at timestamptz NOT NULL DEFAULT now(),

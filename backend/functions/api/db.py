@@ -19,7 +19,7 @@ from contextlib import contextmanager
 from pathlib import Path
 
 import pg8000.native
-from pg8000.exceptions import InterfaceError
+from pg8000.exceptions import DatabaseError, InterfaceError
 
 from db.migrate import connect_url
 
@@ -108,7 +108,7 @@ def _alive(conn: pg8000.native.Connection) -> bool:
 
 def get_connection() -> pg8000.native.Connection:
     """Return the cached connection, reconnecting once if it is dead."""
-    global _conn, _conn_key
+    global _conn, _conn_key, _secret
     key = _config_key()
     if _conn is not None and _conn_key == key and _alive(_conn):
         return _conn
@@ -119,7 +119,14 @@ def get_connection() -> pg8000.native.Connection:
             reset_conn.close()
         except Exception:  # noqa: BLE001, S110 - already dead
             pass
-    _conn = _connect(key)
+    try:
+        _conn = _connect(key)
+    except DatabaseError:
+        # The cached secret may be stale after an RDS-managed rotation: reload once.
+        if key[0] != "aws" or _secret is None:
+            raise
+        _secret = None
+        _conn = _connect(key)
     _conn_key = key
     return _conn
 

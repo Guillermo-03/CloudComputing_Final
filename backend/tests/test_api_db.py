@@ -154,6 +154,24 @@ def test_aws_mode_reads_secret_once_and_uses_tls(aws_mode):
     assert aws_mode.calls == 1
 
 
+def test_stale_secret_after_rotation_is_reloaded_once(aws_mode, monkeypatch):
+    apidb.get_connection().close()  # warm container: secret cached, connection dead
+    attempts = []
+
+    class RotatedConn(FakeConn):
+        def __init__(self, **kwargs):
+            attempts.append(kwargs["password"])
+            if len(attempts) == 1:
+                raise apidb.DatabaseError("password authentication failed")
+            super().__init__(**kwargs)
+
+    monkeypatch.setattr(apidb.pg8000.native, "Connection", RotatedConn)
+    conn = apidb.get_connection()
+    assert isinstance(conn, RotatedConn)
+    assert len(attempts) == 2
+    assert aws_mode.calls == 2  # secret fetched again after the auth failure
+
+
 def test_ssl_context_uses_bundled_rds_ca(monkeypatch, tmp_path):
     calls = {}
     real = ssl.create_default_context
