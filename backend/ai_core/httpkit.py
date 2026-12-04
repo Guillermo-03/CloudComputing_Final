@@ -8,21 +8,11 @@ from __future__ import annotations
 
 import hmac
 import json
-import logging
 import os
-import sys
 import time
 import uuid
 from dataclasses import dataclass, field
 from typing import Any
-
-_logger = logging.getLogger("ai_closet")
-if not _logger.handlers:
-    _h = logging.StreamHandler(sys.stdout)
-    _h.setFormatter(logging.Formatter("%(message)s"))
-    _logger.addHandler(_h)
-_logger.setLevel(logging.INFO)
-_logger.propagate = False
 
 ORIGIN_HEADER = "x-origin-verify"
 
@@ -156,4 +146,4 @@ def error_response(err: ApiError, request_id: str) -> dict[str, Any]:
 def log(event: str, request_id: str | None, **fields: Any) -> None:
     """One JSON line per call; never pass secrets or tokens here."""
     rec = {"event": event, "request_id": request_id, **fields}
-    _logger.info(json.dumps(rec, default=str, separators=(",", ":")))
+    print(json.dumps(rec, default=str, separators=(",", ":")), flush=True)
