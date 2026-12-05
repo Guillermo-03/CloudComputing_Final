@@ -1,5 +1,4 @@
 import { useEffect, useRef, useState } from 'react'
-import { useNavigate } from 'react-router-dom'
 import { api } from '../api/index.js'
 import { resizeToJpeg } from '../lib/image.js'
 import { isHttpsUrl } from '../lib/validation.js'
@@ -190,29 +189,32 @@ function PhotoTab({ onDraft }) {
   )
 }
 
-export function AddPiecePage() {
-  const navigate = useNavigate()
+/** Add piece panel: Link | Photo, then the shared TagForm. onSaved(item) gets the new piece. */
+export function AddPiecePanel({ onSaved, onStepChange }) {
   const toast = useToast()
   const [tab, setTab] = useState('link')
-  const [draft, setDraft] = useState(null)
+  const [draft, setDraftState] = useState(null)
+  const setDraft = (d) => {
+    setDraftState(d)
+    onStepChange?.(d)
+  }
 
   async function save(body) {
     const item = await api.createItem(body)
     toast.success(`${item.name} added to your closet.`)
-    navigate('/closet')
+    onSaved(item)
   }
 
   return (
-    <div className="container container--narrow">
-      <header className="page-head page-head--stack">
-        <Button variant="ghost" size="sm" icon="chevronLeft" onClick={() => (draft ? setDraft(null) : navigate('/closet'))}>
-          {draft ? 'Start over' : 'Closet'}
-        </Button>
-        <div>
-          <p className="eyebrow">{draft ? 'Step 2 of 2' : 'Step 1 of 2'}</p>
-          <h1 className="page-title">{draft ? 'Review the details' : 'Add a piece'}</h1>
-        </div>
-      </header>
+    <div className="panel-stack">
+      <div className="step-head">
+        <p className="eyebrow">{draft ? 'Step 2 of 2 · Review the details' : 'Step 1 of 2 · Find the piece'}</p>
+        {draft && (
+          <Button variant="ghost" size="sm" icon="refresh" onClick={() => setDraft(null)}>
+            Start over
+          </Button>
+        )}
+      </div>
 
       {draft ? (
         <Card>
@@ -242,4 +244,3 @@ export function AddPiecePage() {
     </div>
   )
 }
-

@@ -67,7 +67,7 @@ describe('Cognito auth', () => {
     expect(new URL(location.assign.mock.calls[0][0]).pathname).toBe('/signup')
   })
 
-  it('exchanges the code, stores tokens and rewrites the URL to #/closet', async () => {
+  it('exchanges the code, stores tokens and rewrites the URL to /', async () => {
     const fetchImpl = vi.fn(async () =>
       okJson({ access_token: 'AT', id_token: jwt({ name: 'Ana', email: 'ana@x.io', sub: 's1' }), refresh_token: 'RT', expires_in: 3600 }),
     )
@@ -87,7 +87,7 @@ describe('Cognito auth', () => {
       redirect_uri: 'http://localhost:5173/',
       code_verifier: 'VERIFIER',
     })
-    expect(history.replaceState).toHaveBeenCalledWith(null, '', '/#/closet')
+    expect(history.replaceState).toHaveBeenCalledWith(null, '', '/')
     expect(storage.getItem(KEYS.verifier)).toBeNull()
     expect(auth.getUser()).toEqual({ name: 'Ana', email: 'ana@x.io', sub: 's1' })
     expect(await auth.getToken()).toBe('AT')
@@ -102,7 +102,7 @@ describe('Cognito auth', () => {
     expect(res.handled).toBe(true)
     expect(res.error).toMatch(/sign in again/i)
     expect(fetchImpl).not.toHaveBeenCalled()
-    expect(history.replaceState).toHaveBeenCalledWith(null, '', '/#/')
+    expect(history.replaceState).toHaveBeenCalledWith(null, '', '/')
     expect(auth.getUser()).toBeNull()
   })
 
