@@ -1,0 +1,15 @@
+{
+  "latitude": 33.44,
+  "longitude": -112.07,
+  "timezone": "America/Phoenix",
+  "current_units": {"temperature_2m": "°C", "apparent_temperature": "°C", "wind_speed_10m": "km/h"},
+  "current": {
+    "time": "2026-07-04T15:00",
+    "interval": 900,
+    "temperature_2m": 38.6,
+    "apparent_temperature": 37.2,
+    "wind_speed_10m": 6.5
+  },
+  "daily_units": {"time": "iso8601", "precipitation_probability_max": "%"},
+  "daily": {"time": ["2026-07-04"], "precipitation_probability_max": [null]}
+}
