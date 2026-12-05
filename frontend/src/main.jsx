@@ -8,7 +8,7 @@ import './ui/components.css'
 import './app/app.css'
 
 async function start() {
-  // Finish a Cognito sign-in (?code=&state=) before the hash router reads the URL.
+  // Finish a Cognito sign-in (?code=&state=) and clean the URL back to /.
   const { error } = await auth.handleRedirect()
   createRoot(document.getElementById('root')).render(
     <StrictMode>
