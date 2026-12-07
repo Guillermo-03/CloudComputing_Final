@@ -15,7 +15,7 @@ const HERO_PIECES = [
   { category: 'top', colors: ['#f3ead8', '#1f2a44'], cls: 'hero-art__piece--b' },
   { category: 'bottom', colors: ['#2b3a55'], cls: 'hero-art__piece--c' },
   { category: 'shoes', colors: ['#ffffff', '#d9d9d9'], cls: 'hero-art__piece--d' },
-  { category: 'accessory', colors: ['#a2412a'], cls: 'hero-art__piece--e' },
+  { category: 'accessory', colors: ['#4f1320'], cls: 'hero-art__piece--e' },
 ]
 
 export function Landing() {
