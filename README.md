@@ -95,8 +95,8 @@ Checks were run against the live site on 2026-12-06.
 | Frontend on object storage | S3 static website bucket, readable only from Cloudflare IP ranges | Direct S3 website URL → **403** |
 | Custom domain via DNS | Cloudflare zone; proxied `app` and `api` CNAMEs | `dig +short api.guillermoeuqor.shop` → Cloudflare IPs |
 | CDN + TLS + HTTPS-only | Cloudflare proxy, Always Use HTTPS, HSTS 6 months, minimum TLS 1.2 | `curl -I http://app.guillermoeuqor.shop` → **301** to https; `strict-transport-security: max-age=15552000`; TLS 1.1 refused |
-| End-to-end TLS on the API | ACM certificate on an API Gateway custom domain; Cloudflare Full (strict) | Origin certificate `CN=api.guillermoeuqor.shop`, issued by Amazon |
-| L3/4 + L7 protection | Cloudflare DDoS (always on), managed WAF ruleset, per-IP rate limit on `api.`, API Gateway throttling (20 rps, burst 40) | Cloudflare security rules (screenshot); per-IP burst returns **429** (to capture) |
+| End-to-end TLS on the API | ACM certificate on an API Gateway custom domain; Cloudflare Full (strict) | Origin certificate `CN=api.guillermoeuqor.shop`, issued by Amazon; default `execute-api` endpoint disabled (→ **404**) |
+| L3/4 + L7 protection | Cloudflare DDoS (always on), managed WAF ruleset, per-IP rate limit on `api.`, API Gateway throttling (20 rps, burst 40) | Burst of 150 parallel requests to `api.` → 101 answered **429** by Cloudflare |
 | Turnstile | Widget on link import and outfit generation; token verified server-side in the `ai` Lambda | Server-side check in `backend/ai_core/turnstile.py`; tokens are single-use (live rejection to capture) |
 | Cognito + third-party OIDC | Managed login with email/password (MFA required) and Google | Both sign-in methods work live; both users in the pool |
 | API Gateway + Lambda, REST | HTTP API, 13 resource routes, JWT authorizer on all of them | `curl https://api.guillermoeuqor.shop/items` → **401**; unknown route → **404** |
