@@ -480,7 +480,7 @@
   flex-direction: column;
   background:
     radial-gradient(60% 50% at 85% 10%, color-mix(in srgb, var(--color-accent) 12%, transparent) 0%, transparent 70%),
-    radial-gradient(50% 40% at 0% 60%, color-mix(in srgb, #c8b28e 18%, transparent) 0%, transparent 70%),
+    radial-gradient(50% 40% at 0% 60%, color-mix(in srgb, #d9c3c6 22%, transparent) 0%, transparent 70%),
     var(--color-bg);
 }
 .landing__bar {
@@ -1224,7 +1224,7 @@
   border-radius: var(--radius-xl);
   color: #fff;
   overflow: hidden;
-  background: linear-gradient(140deg, #e48a4f 0%, #c4532f 55%, #8f3a24 100%);
+  background: linear-gradient(140deg, #8a3346 0%, #6a1c2d 55%, #4f1320 100%);
   box-shadow: var(--shadow-md);
 }
 .weather--cloud {

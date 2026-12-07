@@ -1,11 +1,10 @@
 import { useId, useState } from 'react'
-import { CATEGORIES, FORMALITY_LABELS, PRESET_COLORS, WARMTH_LABELS, colorName } from '../lib/catalog.js'
+import { CATEGORIES, PRESET_COLORS, colorName } from '../lib/catalog.js'
 import { LIMITS, normalizeItem, validateItem } from '../lib/validation.js'
 import { Button } from '../ui/Button.jsx'
 import { ItemImage } from '../ui/GarmentArt.jsx'
 import { Icon } from '../ui/Icon.jsx'
 import { Input, Select } from '../ui/Field.jsx'
-import { Segmented } from '../ui/Segmented.jsx'
 import { Swatch } from '../ui/Swatch.jsx'
 
 const EMPTY = {
@@ -26,7 +25,16 @@ function toForm(draft = {}) {
   }
 }
 
-const scale = (labels) => labels.map((label, i) => ({ value: i + 1, label: String(i + 1), hint: label }))
+// Warmth and formality are not user inputs: the AI sets them from the link or photo.
+// Pieces entered by hand get a typical value for their category.
+const CATEGORY_DEFAULTS = {
+  top: { warmth: 3, formality: 2 },
+  bottom: { warmth: 3, formality: 2 },
+  dress: { warmth: 2, formality: 3 },
+  outerwear: { warmth: 4, formality: 2 },
+  shoes: { warmth: 3, formality: 2 },
+  accessory: { warmth: 2, formality: 2 },
+}
 
 /**
  * Shared review form for link drafts, photo drafts and edits.
@@ -56,7 +64,9 @@ export function TagForm({ initial, onSubmit, onError, onCancel, submitLabel = 'S
 
   async function handleSubmit(e) {
     e.preventDefault()
-    const body = { ...normalizeItem(values), ...extra }
+    const aiSet = Number.isInteger(initial?.warmth) && Number.isInteger(initial?.formality)
+    const scores = aiSet ? {} : CATEGORY_DEFAULTS[values.category] || {}
+    const body = { ...normalizeItem({ ...values, ...scores }), ...extra }
     const found = validateItem(body)
     setErrors(found)
     if (Object.keys(found).length) {
@@ -163,16 +173,6 @@ export function TagForm({ initial, onSubmit, onError, onCancel, submitLabel = 'S
             </p>
           )}
         </fieldset>
-
-        <div className="tag-form__row" data-field="warmth">
-          <Segmented label="Warmth" options={scale(WARMTH_LABELS)} value={values.warmth} onChange={(v) => set('warmth', v)} error={errors.warmth} />
-          <p className={errors.warmth ? 'field__error' : 'field__hint'}>{errors.warmth || WARMTH_LABELS[values.warmth - 1]}</p>
-        </div>
-
-        <div className="tag-form__row" data-field="formality">
-          <Segmented label="Formality" options={scale(FORMALITY_LABELS)} value={values.formality} onChange={(v) => set('formality', v)} error={errors.formality} />
-          <p className={errors.formality ? 'field__error' : 'field__hint'}>{errors.formality || FORMALITY_LABELS[values.formality - 1]}</p>
-        </div>
 
         <div className="tag-form__pair">
           <div data-field="brand">
